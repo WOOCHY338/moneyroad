@@ -47,6 +47,14 @@ create policy "t_read"   on transfers for select using (true);
 create policy "t_write"  on transfers for insert with check (true);
 create policy "t_claim"  on transfers for update using (true) with check (true);
 
+-- ── 계정 삭제 시 귓속말·송금 기록까지 지우려면 아래 두 줄이 필요합니다 (선택) ──
+-- 주의: 이 키는 사이트에 공개돼 있습니다. 삭제를 열면 누구나 남의 귓속말과
+--       송금 기록을 지울 수 있게 됩니다. 그래도 괜찮다고 판단될 때만 켜세요.
+--       켜지 않으면 계정 삭제 시 랭킹과 친구 목록만 정리되고,
+--       귓속말·송금 기록은 서버에 남습니다(게임 화면에는 더 이상 보이지 않습니다).
+-- create policy "w_del" on whispers  for delete using (true);
+-- create policy "t_del" on transfers for delete using (true);
+
 create index if not exists whispers_to_idx   on whispers(to_lc, id desc);
 create index if not exists whispers_from_idx on whispers(from_lc, id desc);
 create index if not exists transfers_to_idx  on transfers(to_lc, claimed);

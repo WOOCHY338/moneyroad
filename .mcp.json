@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "bonto": {
+      "type": "http",
+      "url": "https://api.bonto.dev/mcp"
+    }
+  }
+}

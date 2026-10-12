@@ -1430,10 +1430,27 @@ function openSettings(){
     const k = b.dataset.deluser, u = loadUsers();
     if(AUTH && AUTH.mode==='user' && AUTH.id===k) return toast('로그인 중인 계정은 삭제할 수 없습니다');
     const nm = u[k] ? u[k].name : k;
-    delete u[k]; saveUsers(u);
-    lsDel(SAVE_KEY+':u_'+k);
-    toast(`${nm} 계정과 저장 기록을 삭제했습니다`);
-    openSettings();
+    openModal(`<h2>🗑 계정 삭제</h2>
+      <p style="color:var(--sub);font-size:13.5px;margin:10px 0 12px;line-height:1.8">
+        <b style="color:var(--txt)">${esc(nm)}</b> 계정을 지웁니다. 되돌릴 수 없습니다.</p>
+      <div class="warnbox" style="text-align:left">함께 삭제되는 것<br>
+        · 이 브라우저의 저장 슬롯 6칸<br>
+        · 서버의 랭킹 기록<br>
+        · 친구 목록 · 귓속말 · 주고받은 돈</div>
+      <button class="big-btn" id="delAccGo" style="margin-top:12px">삭제합니다</button>
+      <button class="ghost-btn" onclick="closeModal()">취소</button>`);
+    $('delAccGo').onclick = async ()=>{
+      const btn = $('delAccGo'); btn.disabled = true; btn.textContent = '삭제 중…';
+      const res = await purgeServerData(k);
+      const uu = loadUsers();
+      delete uu[k]; saveUsers(uu);
+      lsDel(SAVE_KEY+':u_'+k);
+      closeModal();
+      toast(res.failed.length
+        ? `${nm} 계정을 삭제했습니다 — 서버 기록 일부는 지우지 못했습니다 (${res.failed.join(', ')})`
+        : `${nm} 계정과 모든 기록을 삭제했습니다`);
+      openSettings();
+    };
   });
 }
 $('setLink').onclick = openSettings;
@@ -2299,6 +2316,42 @@ function sbGet(path){
 function sbPost(table, body, prefer){
   return fetch(COMM.url + '/rest/v1/' + table, {method:'POST',
     headers: sbHeaders({Prefer: prefer || 'return=minimal'}), body: JSON.stringify(body)});
+}
+
+/* 계정을 지울 때 서버에 남은 기록까지 정리한다.
+   랭킹(players)은 삭제 권한이 없어도 되도록, 이미 허용된 upsert로 흔적을 지운다.
+   게스트로 표시하면 랭킹 집계에서 빠지고, 접속 시각을 과거로 돌리면 접속자 수에서도 빠진다.
+   귓속말과 주고받은 돈은 서버에 delete 정책이 있어야 지워진다(server-setup.sql 참고). */
+async function purgeServerData(lc){
+  const out = { done: [], failed: [] };
+  if(!commOnline() || !lc){ out.failed.push('서버 미연결'); return out; }
+  const q = encodeURIComponent(lc);
+  const del = async (label, path)=>{
+    try{
+      const r = await fetch(COMM.url + '/rest/v1/' + path, {method:'DELETE', headers: sbHeaders()});
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      // 정책이 없으면 204를 주면서도 실제로는 지워지지 않으므로, 남았는지 직접 확인한다
+      const left = await sbGet(path.split('?')[0] + '?select=*&' + path.split('?')[1] + '&limit=1');
+      if(left.length) throw new Error('남아 있음');
+      out.done.push(label);
+    }catch(e){ out.failed.push(label); }
+  };
+  // 랭킹 — 삭제 대신 익명화 (upsert는 이미 허용돼 있다)
+  try{
+    const r = await fetch(COMM.url + '/rest/v1/' + PLAYERS_TABLE + '?on_conflict=id', {
+      method:'POST', headers: sbHeaders({Prefer:'resolution=merge-duplicates,return=minimal'}),
+      body: JSON.stringify({ id:'u_'+lc, username:'(삭제된 계정)', is_guest:true,
+        net_worth:0, shares:0, play_secs:0, last_seen:new Date(0).toISOString() })
+    });
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    out.done.push('랭킹');
+  }catch(e){ out.failed.push('랭킹'); }
+
+  await del('친구', 'friends?user_lc=eq.' + q);
+  await del('친구목록', 'friends?friend_lc=eq.' + q);
+  await del('귓속말', 'whispers?or=(from_lc.eq.' + q + ',to_lc.eq.' + q + ')');
+  await del('주고받은 돈', 'transfers?or=(from_lc.eq.' + q + ',to_lc.eq.' + q + ')');
+  return out;
 }
 
 /* ── 친구 ── */

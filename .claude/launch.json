@@ -1,0 +1,13 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pixelrealm-client",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:\\Users\\kwchc\\code\\pixelrealm\\server\\index.js"
+      ],
+      "port": 8765
+    }
+  ]
+}

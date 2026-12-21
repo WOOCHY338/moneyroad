@@ -1191,7 +1191,9 @@ async function doSignup(){
       saveUsers(users0);
       toast('🎉 ' + name + '님, 계정이 만들어졌습니다 (어느 기기에서든 접속 가능)');
       return setAuth({mode:'user', id:uid(name), name});
-    }catch(e){ toast('서버에 연결하지 못해 이 브라우저에만 저장합니다'); }
+    }catch(e){
+      return toast('서버에 연결하지 못했습니다 — 지금 가입하면 나중에 계정이 꼬일 수 있어 막았습니다. 잠시 뒤 다시 하시거나 게스트로 시작해주세요');
+    }
   }
   srvMode = false;
   const users = loadUsers();
@@ -1207,6 +1209,7 @@ async function doLogin(){
   const pw = $('liPw').value||'';
   if(!name || !pw) return toast('아이디와 비밀번호를 입력해주세요');
 
+  let srvFailed = false;          // 서버에 닿지 못했는지 기억해 둡니다
   if(srvUp()){
     try{
       const r = await rpc('app_login', {p_user:name, p_pass:pw});
@@ -1238,11 +1241,17 @@ async function doLogin(){
         AUTH = null;
       }
       return toast('없는 아이디입니다');
-    }catch(e){ toast('서버에 연결하지 못해 이 브라우저 계정으로 로그인합니다'); }
+    }catch(e){ srvFailed = true; }
   }
   srvMode = false;
   const u = loadUsers()[uid(name)];
-  if(!u) return toast('없는 아이디입니다');
+  if(!u){
+    // 서버에 못 닿았을 뿐인데 '없는 아이디' 라고 하면 계정이 사라진 줄 압니다
+    return toast(srvFailed
+      ? '서버에 연결하지 못했습니다 — 이 브라우저에 없는 계정이라 지금은 들어갈 수 없습니다. 잠시 뒤 다시 시도해주세요'
+      : '없는 아이디입니다');
+  }
+  if(srvFailed) toast('서버에 연결하지 못해 이 브라우저 계정으로 들어갑니다');
   if(await hashPw(pw, u.salt) !== u.hash) return toast('비밀번호가 틀렸습니다');
   toast(`👋 ${u.name}님 환영합니다`);
   setAuth({mode:'user', id:uid(name), name:u.name});
@@ -1599,7 +1608,7 @@ async function delMsg(id){
     const r = await fetch(u, {method:'DELETE', headers:{apikey:COMM.key, Authorization:'Bearer '+COMM.key}});
     if(!r.ok) throw new Error('HTTP '+r.status);
     toast('삭제했습니다'); renderChat();
-  }catch(e){ toast('삭제 실패: '+e.message); }
+  }catch(e){ toast('삭제 실패: '+errMsg(e)); }
 }
 function msgHTML(m){
   const me = m.user === chatNick();
@@ -1627,7 +1636,7 @@ async function renderChat(force){
   let msgs = [];
   try{ msgs = await fetchMsgs(); }
   catch(e){
-    box.innerHTML = `<div class="chatempty">불러오지 못했습니다 — ${esc(e.message)}<br>운영자 패널에서 연결 정보를 확인해주세요.</div>`;
+    box.innerHTML = `<div class="chatempty">불러오지 못했습니다 — ${esc(errMsg(e))}<br>운영자 패널에서 연결 정보를 확인해주세요.</div>`;
     chatBusy = false; return;
   }
   chatBusy = false;
@@ -1665,7 +1674,7 @@ async function sendChat(){
   lastSent = text; lastSentAt = now;
   inp.value = ''; inp.disabled = true;
   try{ await pushMsg(text); lastChatSig=''; await renderChat(true); }
-  catch(e){ toast('전송 실패: '+e.message); inp.value = text; }
+  catch(e){ toast('전송 실패: '+errMsg(e)); inp.value = text; }
   inp.disabled = false; inp.focus();
 }
 $('chatSend').onclick = sendChat;
@@ -1821,7 +1830,7 @@ async function renderRank(){
     if(!r.ok) throw new Error('HTTP '+r.status);
     rows = await r.json();
   }catch(e){
-    box.innerHTML = `<div class="empty-msg">랭킹을 불러오지 못했습니다 — ${esc(e.message)}</div>`;
+    box.innerHTML = `<div class="empty-msg">랭킹을 불러오지 못했습니다 — ${esc(errMsg(e))}</div>`;
     return;
   }
   if(!rows.length){ box.innerHTML = '<div class="empty-msg">아직 집계된 사용자가 없습니다.</div>'; return; }
@@ -2084,7 +2093,7 @@ function buyMine(m){
       G.cash = Math.max(0, G.cash - Number(r.price)); saveGame(true); renderAll();
       closeModal(); toast('⛏️ ' + r.name + ' 광구를 샀습니다');
       renderMine();
-    }catch(e){ toast('실패: ' + e.message); }
+    }catch(e){ toast('실패: ' + errMsg(e)); }
   });
 }
 function sellMine(m){
@@ -2102,7 +2111,7 @@ async function listMine(m, price, on){
     const r = await rpc('app_mine_sell', {p_user:AUTH.name, p_token:SRV_TOKEN, p_id:m.id, p_price:price, p_on:on});
     if(!r.ok) return toast(r.err || '실패했습니다');
     closeModal(); toast(on ? '매물로 내놓았습니다' : '매물에서 거뒀습니다'); renderMine();
-  }catch(e){ toast('실패: ' + e.message); }
+  }catch(e){ toast('실패: ' + errMsg(e)); }
 }
 
 /* ── 갱도 굴착 */
@@ -2128,7 +2137,7 @@ function openDig(m){
       if(!r.ok) return toast(r.err || '실패');
       G.cash -= cost; saveGame(true); renderAll();
       closeModal(); toast('⛏ ' + (d+1) + '층까지 파 내려갔습니다'); renderMine();
-    }catch(e){ toast('실패: ' + e.message); }
+    }catch(e){ toast('실패: ' + errMsg(e)); }
   });
 }
 
@@ -2152,7 +2161,7 @@ function openSafety(m){
       if(!r.ok) return toast(r.err || '실패');
       G.cash -= cost; saveGame(true); renderAll();
       closeModal(); toast('🦺 안전 설비 ' + (lv+1) + '단계'); renderMine();
-    }catch(e){ toast('실패: ' + e.message); }
+    }catch(e){ toast('실패: ' + errMsg(e)); }
   });
 }
 
@@ -2184,7 +2193,7 @@ function openMiners(m){
       if(!r.ok) return toast(r.err || '실패');
       if(cost){ G.cash -= cost; saveGame(true); renderAll(); }
       closeModal(); toast('광부가 ' + n + '명이 되었습니다'); renderMine();
-    }catch(e){ toast('실패: ' + e.message); }
+    }catch(e){ toast('실패: ' + errMsg(e)); }
   };
   $('mnAdd').onclick = ()=>setNpc((m.npc||0) + 1);
   $('mnDel').onclick = ()=>setNpc(Math.max(0, (m.npc||0) - 1));
@@ -2200,7 +2209,7 @@ function openMiners(m){
       closeModal();
       toast(r.pending_login ? ('📩 ' + r.worker + ' 님께 제안을 예약했습니다') : ('📩 ' + r.worker + ' 님께 제안을 보냈습니다'));
       await loadJobs(); renderMine();
-    }catch(e){ toast('실패: ' + e.message); }
+    }catch(e){ toast('실패: ' + errMsg(e)); }
   });
 }
 
@@ -2230,7 +2239,7 @@ function openShip(m){
       G.cash += q * px; saveGame(true); renderAll();
       closeModal(); toast('📦 ' + esc(m.ore) + ' ' + q.toLocaleString() + '개를 ' + fmtW(q*px) + '에 팔았습니다');
       renderMine();
-    }catch(e){ toast('실패: ' + e.message); }
+    }catch(e){ toast('실패: ' + errMsg(e)); }
   });
 }
 
@@ -2402,7 +2411,7 @@ async function toggleFriend(lc, name){
       toast('⭐ ' + name + ' 님을 친구로 추가했습니다');
     }
     await loadFriends(); renderFriends(); renderSearch(lastResults);
-  }catch(e){ toast('실패: ' + e.message); }
+  }catch(e){ toast('실패: ' + errMsg(e)); }
   finally{ friendBusy = false; }
 }
 function renderFriends(){
@@ -2570,7 +2579,7 @@ async function searchUsers(){
       encodeURIComponent(q) + '*&order=net_worth.desc&limit=20');
     renderSearch(rows.map(r=>({username:r.username, lc:String(r.id||'').replace(/^u_/,''),
       net_worth:r.net_worth, last_seen:r.last_seen})));
-  }catch(e){ $('uResults').innerHTML = '<div class="empty-msg">검색 실패 — ' + esc(e.message) + '</div>'; }
+  }catch(e){ $('uResults').innerHTML = '<div class="empty-msg">검색 실패 — ' + esc(errMsg(e)) + '</div>'; }
 }
 
 /* ── 귓속말 ── */
@@ -2609,7 +2618,7 @@ async function loadWhispers(force){
         '<div class="tx">' + esc(squash(r.body)) + '</div></div></div>';
     }).join('') : '<div class="chatempty">아직 주고받은 귓속말이 없습니다.</div>';
     if(atBottom || force) box.scrollTop = box.scrollHeight;
-  }catch(e){ box.innerHTML = '<div class="chatempty">불러오지 못했습니다 — ' + esc(e.message) + '</div>'; }
+  }catch(e){ box.innerHTML = '<div class="chatempty">불러오지 못했습니다 — ' + esc(errMsg(e)) + '</div>'; }
 }
 async function sendWhisper(){
   if(!usersReady() || !waTarget) return;
@@ -2620,7 +2629,7 @@ async function sendWhisper(){
     const r = await sbPost('whispers', {from_lc:myLc(), from_name:AUTH.name, to_lc:waTarget.lc, body:body.slice(0,300)});
     if(!r.ok) throw new Error('HTTP ' + r.status);
     loadWhispers.sig=''; await loadWhispers(true);
-  }catch(e){ toast('전송 실패: ' + e.message); inp.value=body; }
+  }catch(e){ toast('전송 실패: ' + errMsg(e)); inp.value=body; }
   inp.disabled=false; inp.focus();
 }
 
@@ -2651,7 +2660,7 @@ function openDonate(lc, name){
       G.cash -= amt; saveGame(true); renderAll();
       closeModal(); toast('💸 ' + name + ' 님에게 ' + amt.toLocaleString() + '원을 보냈습니다');
       loadMoneyLog();
-    }catch(e){ $('dnGo').disabled=false; toast('전송 실패: ' + e.message); }
+    }catch(e){ $('dnGo').disabled=false; toast('전송 실패: ' + errMsg(e)); }
   };
 }
 /* 받은 돈 자동 수령 — 내가 실제로 claimed로 바꾼 행만 지급해 중복 수령을 막는다 */
@@ -2691,7 +2700,7 @@ async function loadMoneyLog(){
       return '<div class="mrow"><span class="mw">' + (mine ? '▶ ' + esc(other) + ' 님에게' : '◀ ' + esc(other) + ' 님에게서') + '</span>' +
         '<b class="' + (mine?'down':'up') + '">' + (mine?'-':'+') + Math.round(r.amount).toLocaleString() + '원</b><time>' + t + '</time></div>';
     }).join('') : '<div class="empty-msg">아직 주고받은 내역이 없습니다.</div>';
-  }catch(e){ el.innerHTML = '<div class="empty-msg">불러오지 못했습니다 — ' + esc(e.message) + '</div>'; }
+  }catch(e){ el.innerHTML = '<div class="empty-msg">불러오지 못했습니다 — ' + esc(errMsg(e)) + '</div>'; }
 }
 
 function showUsersWIP(){
@@ -3032,7 +3041,7 @@ function buyLand(l){
       G.cash -= Number(r.price); saveGame(true); renderAll();
       closeModal(); toast('🏞️ ' + r.name + ' 을(를) 샀습니다');
       renderLand();
-    }catch(e){ go.disabled=false; toast('실패: ' + e.message); }
+    }catch(e){ go.disabled=false; toast('실패: ' + errMsg(e)); }
   };
 }
 function sellLand(l){
@@ -3059,7 +3068,7 @@ async function listLand(l, price, on){
     closeModal();
     toast(on ? ('💰 ' + l.name + ' 을(를) ' + fmtW(price) + '에 내놓았습니다') : (l.name + ' 매물을 거두었습니다'));
     renderLand();
-  }catch(e){ toast('실패: ' + e.message); }
+  }catch(e){ toast('실패: ' + errMsg(e)); }
 }
 /* 건물 짓기 */
 function openBuild(l){
@@ -3101,7 +3110,7 @@ async function doBuild(l, type, sector, nm){
     G.cash -= cost; saveGame(true); renderAll();
     closeModal(); toast('🔨 ' + l.name + '에 ' + BLD[type].nm + '을(를) 지었습니다');
     renderLand();
-  }catch(e){ toast('실패: ' + e.message); }
+  }catch(e){ toast('실패: ' + errMsg(e)); }
 }
 async function upgradeBuild(l){
   const cost = upCost(l);
@@ -3122,7 +3131,7 @@ async function upgradeBuild(l){
       G.cash -= cost; saveGame(true); renderAll();
       closeModal(); toast('⬆ Lv' + r.level + '로 증축했습니다');
       renderLand();
-    }catch(e){ $('upGo').disabled=false; toast('실패: ' + e.message); }
+    }catch(e){ $('upGo').disabled=false; toast('실패: ' + errMsg(e)); }
   });
 }
 function razeBuild(l){
@@ -3139,7 +3148,7 @@ function razeBuild(l){
       const r = await rpc('app_build_del', {p_user:AUTH.name, p_token:SRV_TOKEN, p_id:l.id});
       if(!r.ok) return toast(r.err || '철거하지 못했습니다');
       closeModal(); toast('🧨 철거했습니다'); renderLand();
-    }catch(e){ toast('실패: ' + e.message); }
+    }catch(e){ toast('실패: ' + errMsg(e)); }
   });
 }
 
@@ -3258,7 +3267,7 @@ function renderJobs(){
         if(!r.ok) return toast(r.err || '처리하지 못했습니다');
         toast(a==='yes' ? ('💼 ' + r.boss + ' 님의 회사에 입사했습니다') : '제안을 거절했습니다');
         await loadJobs(); renderJobs(); renderMgmt();
-      }catch(e){ toast('실패: ' + e.message); }
+      }catch(e){ toast('실패: ' + errMsg(e)); }
     };
   });
 }
@@ -3284,7 +3293,7 @@ async function doShift(id){
     toast(task + ' 완료 · 성과급 ' + fmtW(r.bonus) + ' 지급 (누적 ' + r.shifts + '회)');
     await loadJobs(); renderJobs(); renderMgmt();
     claimMoney();
-  }catch(e){ toast('실패: ' + e.message); }
+  }catch(e){ toast('실패: ' + errMsg(e)); }
   finally{ shiftBusy = false; }
 }
 async function endJob(id, msg){
@@ -3292,7 +3301,7 @@ async function endJob(id, msg){
     const r = await rpc('app_job_end', {p_user:AUTH.name, p_token:SRV_TOKEN, p_id:id});
     if(!r.ok) return toast(r.err || '처리하지 못했습니다');
     toast(msg); await loadJobs(); renderJobs(); renderMgmt();
-  }catch(e){ toast('실패: ' + e.message); }
+  }catch(e){ toast('실패: ' + errMsg(e)); }
 }
 /* 재고 발주 */
 function openOrder(l){
@@ -3323,7 +3332,7 @@ function openOrder(l){
       G.cash -= q*uc; saveGame(true); renderAll();
       closeModal(); toast('📦 ' + q.toLocaleString() + '개를 들여왔습니다');
       refreshLandAll();
-    }catch(e){ toast('실패: ' + e.message); }
+    }catch(e){ toast('실패: ' + errMsg(e)); }
   });
 }
 /* 신제품 개발 */
@@ -3351,7 +3360,7 @@ function openRnd(l){
       if(!r.ok) return toast(r.err || '실패');
       G.cash -= amt; saveGame(true); renderAll();
       closeModal(); toast(msg); refreshLandAll();
-    }catch(e){ toast('실패: ' + e.message); }
+    }catch(e){ toast('실패: ' + errMsg(e)); }
   });
 }
 /* 직원 채용 */
@@ -3378,7 +3387,7 @@ function openHire(l){
       const r = await rpc('app_bld_set', {p_user:AUTH.name, p_token:SRV_TOKEN, p_id:l.id, p_patch:{emp:n}});
       if(!r.ok) return toast(r.err || '실패');
       closeModal(); toast('직원 ' + n + '명이 되었습니다'); refreshLandAll();
-    }catch(e){ toast('실패: ' + e.message); }
+    }catch(e){ toast('실패: ' + errMsg(e)); }
   };
   (async ()=>{                                  // 서버 계정이 있는 사람만 바로 채용할 수 있다
     const box = $('hirePick'); if(!box) return;
@@ -3405,7 +3414,7 @@ function openHire(l){
         ? ('📩 ' + r.worker + ' 님에게 제안을 보냈습니다 — 그분이 다시 로그인하면 확인할 수 있습니다')
         : ('📩 ' + r.worker + ' 님에게 제안을 보냈습니다'));
       await loadJobs(); refreshLandAll();
-    }catch(e){ toast('실패: ' + e.message); }
+    }catch(e){ toast('실패: ' + errMsg(e)); }
   });
 }
 /* 이름 바꾸기 */
@@ -3419,7 +3428,7 @@ function openRename(l){
       const r = await rpc('app_bld_rename', {p_user:AUTH.name, p_token:SRV_TOKEN, p_id:l.id, p_name:($('rnNm').value||'').trim()});
       if(!r.ok) return toast(r.err || '실패');
       closeModal(); toast('이름을 바꿨습니다'); refreshLandAll();
-    }catch(e){ toast('실패: ' + e.message); }
+    }catch(e){ toast('실패: ' + errMsg(e)); }
   });
 }
 async function refreshLandAll(){ await loadLands(); await loadJobs(); renderLand(); }
@@ -3677,7 +3686,7 @@ create policy "wipe" on messages for delete using (true);</div>
       lsDel(NOTICE_SEEN_KEY);
       closeModal(); await initNotice();
       toast(on ? '📢 모든 접속자에게 공지를 띄웠습니다' : '공지를 내렸습니다');
-    }catch(e){ toast('실패: ' + e.message); }
+    }catch(e){ toast('실패: ' + errMsg(e)); }
   };
   once('ntPost', ()=>postNotice(true));
   once('ntOff',  ()=>postNotice(false));
@@ -3717,7 +3726,7 @@ create policy "wipe" on messages for delete using (true);</div>
       const r = await fetch(u, {method:'DELETE', headers:{apikey:COMM.key, Authorization:'Bearer '+COMM.key}});
       if(!r.ok) throw new Error('HTTP '+r.status);
       lastChatSig=''; renderChat(true); toast('글을 모두 지웠습니다');
-    }catch(e){ toast('삭제 실패: '+e.message); }
+    }catch(e){ toast('삭제 실패: '+errMsg(e)); }
   };
   let admJsonText = '';
   $('admEdit').href = 'https://github.com/WOOCHY338/moneyroad/new/main?filename=admin.json';
@@ -3863,6 +3872,12 @@ $('btnSave').onclick=()=>saveGame(false);
 /* ==================== 패치노트 ====================
    맨 위가 최신입니다. 버전을 올리면 그 버전을 아직 못 본 사람에게 자동으로 뜹니다. */
 const PATCH_NOTES = [
+  { v:'5.1.2', date:'2026-12-21', title:'서버가 멈췄을 때의 안내 정리',
+    items:[
+      ['fix','서버에 닿지 못했을 뿐인데 로그인 시 없는 아이디입니다 라고 떠서, 계정이 사라진 줄 알게 됐습니다'],
+      ['fix','서버가 멈춘 사이 가입하면 이 브라우저에만 계정이 생겨, 서버가 돌아왔을 때 같은 아이디끼리 꼬였습니다. 이제 막고 게스트로 안내합니다'],
+      ['chg','서버 오류가 Failed to fetch 같은 영어로 그대로 뜨던 것을 한국어로 바꿨습니다 (32곳)'],
+    ]},
   { v:'5.1.1', date:'2026-12-21', title:'계정 삭제 보호',
     items:[
       ['fix','서버에 닿지 못해도 계정 삭제가 그대로 진행돼, 서버 기록은 남고 이 브라우저의 계정과 슬롯 6칸만 사라졌습니다'],
@@ -5155,6 +5170,19 @@ function closeModal(){
 }
 $('modal').onclick=e=>{ if(e.target.id==='modal' && !modalLocked) closeModal(); };
 document.addEventListener('keydown',e=>{ if(e.key==='Escape' && !modalLocked) closeModal(); });
+/* 서버 오류를 사람이 읽을 수 있는 말로 바꿉니다.
+   예전에는 'Failed to fetch' 같은 영어가 화면에 그대로 떴습니다. */
+function errMsg(e){
+  const m = String((e && typeof e.message === 'string') ? e.message : (e || ''));
+  if(/Failed to fetch|NetworkError|network error|load failed/i.test(m)) return '서버에 연결하지 못했습니다';
+  if(/abort/i.test(m))        return '요청이 중간에 끊겼습니다';
+  if(/HTTP 40[13]/.test(m))   return '서버가 거절했습니다 — 다시 로그인해보세요';
+  if(/HTTP 404/.test(m))      return '서버에서 찾지 못했습니다';
+  if(/HTTP 4\d\d/.test(m))   return '요청이 잘못되었습니다 (' + m + ')';
+  if(/HTTP 5\d\d/.test(m))   return '서버에 문제가 생겼습니다 (' + m + ')';
+  if(/JSON|Unexpected token/i.test(m)) return '서버가 이상한 답을 보냈습니다';
+  return m || '알 수 없는 문제';
+}
 function toast(msg){
   const t=$('toast'); t.textContent=msg; t.classList.add('show');
   clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.remove('show'),1900);

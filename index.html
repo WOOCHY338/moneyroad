@@ -1439,12 +1439,34 @@ function openSettings(){
         · 친구 목록 · 귓속말 · 주고받은 돈</div>
       <button class="big-btn" id="delAccGo" style="margin-top:12px">삭제합니다</button>
       <button class="ghost-btn" onclick="closeModal()">취소</button>`);
-    $('delAccGo').onclick = async ()=>{
-      const btn = $('delAccGo'); btn.disabled = true; btn.textContent = '삭제 중…';
-      const res = await purgeServerData(k);
+    const wipeLocal = ()=>{
       const uu = loadUsers();
       delete uu[k]; saveUsers(uu);
       lsDel(SAVE_KEY+':u_'+k);
+    };
+    $('delAccGo').onclick = async ()=>{
+      const btn = $('delAccGo'); btn.disabled = true; btn.textContent = '삭제 중…';
+      const res = await purgeServerData(k);
+      // 서버에 아예 닿지 못했으면 멈춥니다.
+      // 그냥 진행하면 서버 기록은 남고 이 브라우저의 슬롯만 사라집니다.
+      if(res.done.length === 0){
+        openModal(`<h2>🗑 계정 삭제</h2>
+          <div class="warnbox" style="text-align:left;color:#ffb3c0">
+            서버에 닿지 못해 서버 기록을 하나도 지우지 못했습니다.<br>
+            지금 지우면 랭킹 · 귓속말 · 주고받은 돈은 <b>서버에 그대로 남습니다.</b></div>
+          <p style="color:var(--sub);font-size:12.5px;margin:12px 0;line-height:1.8">
+            잠시 뒤 다시 시도하시면 서버 기록까지 깨끗이 지웁니다.</p>
+          <button class="big-btn" id="delLater">나중에 다시 하기</button>
+          <button class="ghost-btn" id="delLocalOnly">이 브라우저에서만 지우기</button>`);
+        $('delLater').onclick = ()=>{ closeModal(); openSettings(); };
+        $('delLocalOnly').onclick = ()=>{
+          wipeLocal(); closeModal();
+          toast(`${nm} 계정을 이 브라우저에서만 지웠습니다 — 서버 기록은 남아 있습니다`);
+          openSettings();
+        };
+        return;
+      }
+      wipeLocal();
       closeModal();
       toast(res.failed.length
         ? `${nm} 계정을 삭제했습니다 — 서버 기록 일부는 지우지 못했습니다 (${res.failed.join(', ')})`

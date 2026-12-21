@@ -1922,8 +1922,12 @@ function orePct(m){
 function myMines(){ const me = myLc(); return me ? MINES.filter(m => m.owner_lc === me) : []; }
 
 async function loadMines(){
-  if(!commOnline()) return;
-  try{ const r = await rpc('app_mines', {}); if(Array.isArray(r)) MINES = r; }catch(e){}
+  if(!commOnline()) return false;
+  try{
+    const r = await rpc('app_mines', {});
+    if(Array.isArray(r)) MINES = r;
+    return true;
+  }catch(e){ return false; }
 }
 
 /* ── 광물 시세판 */
@@ -1972,11 +1976,17 @@ async function renderMine(){
   const el = $('mineList'); if(!el) return;
   const mode = $('mineMode');
   if(!commOnline()){ if(mode) mode.textContent='서버 미연결'; el.innerHTML = '<div class="empty-msg">광산은 서버에 연결해야 이용할 수 있습니다.</div>'; return; }
+  const loaded = await loadMines();
+  if(!loaded && !MINES.length){
+    if(mode) mode.textContent = '서버에서 불러오지 못했습니다';
+    el.innerHTML = '<div class="empty-msg">서버에 연결하지 못해 광구를 불러오지 못했습니다.<br>' +
+      '가지고 계신 광구가 사라진 것은 아닙니다 — 잠시 뒤 다시 열어보세요.</div>';
+    return;
+  }
   if(!myLc()){ if(mode) mode.textContent='게스트는 볼 수만 있습니다'; }
   else if(!isUnlocked('mine')){ if(mode) mode.textContent='잠김 — 2,000만원으로 해금'; }
   else if(!(srvMode && SRV_TOKEN)){ if(mode) mode.textContent='서버 계정으로 로그인해야 거래할 수 있습니다'; }
   else { const n = myMines().length; if(mode) mode.textContent = n ? ('내 광구 ' + n + '곳') : '아직 가진 광구가 없습니다'; }
-  await loadMines();
   renderOreBoard();
   el.innerHTML = MINES.length ? MINES.map(mineRow).join('') : '<div class="empty-msg">불러오지 못했습니다.</div>';
   renderMineMgmt();
@@ -2939,9 +2949,13 @@ function findStock(id){ return allStocks().find(x=>x.id===id); }
 function landRent(){ return myLands().reduce((a,l)=>a + bldIncome(l), 0); }
 
 async function loadLands(){
-  if(!commOnline()) return;                       // 연결이 없으면 지난 값을 그대로 둡니다
-  try{ const r = await rpc('app_lands', {}); if(Array.isArray(r)) LANDS = r; }catch(e){}
-  buildCorpStocks();
+  if(!commOnline()) return false;                 // 연결이 없으면 지난 값을 그대로 둡니다
+  try{
+    const r = await rpc('app_lands', {});
+    if(Array.isArray(r)) LANDS = r;
+    buildCorpStocks();
+    return true;
+  }catch(e){ buildCorpStocks(); return false; }
 }
 /* ── 재분양 ─────────────────────────────────────────
    모든 땅과 건물을 되돌리고 쓴 돈을 돌려드렸습니다.
@@ -2986,11 +3000,18 @@ async function renderLand(){
   const el = $('landList'); if(!el) return;
   const mode = $('landMode');
   if(!commOnline()){ if(mode) mode.textContent='서버 미연결'; el.innerHTML = '<div class="empty-msg">부동산은 서버에 연결해야 이용할 수 있습니다.</div>'; return; }
+  const loaded = await loadLands();
+  // 한 번도 못 불러왔으면 '없다' 가 아니라 '못 불러왔다' 고 말해야 합니다
+  if(!loaded && !LANDS.length){
+    if(mode) mode.textContent = '서버에서 불러오지 못했습니다';
+    el.innerHTML = '<div class="empty-msg">서버에 연결하지 못해 매물을 불러오지 못했습니다.<br>' +
+      '가지고 계신 땅이 사라진 것은 아닙니다 — 잠시 뒤 다시 열어보세요.</div>';
+    return;
+  }
   if(!myLc()){ if(mode) mode.textContent='게스트는 볼 수만 있습니다'; }
   else if(!isUnlocked('land')){ if(mode) mode.textContent='잠김 — 50,000원으로 해금'; }
   else if(!(srvMode && SRV_TOKEN)){ if(mode) mode.textContent='서버 계정으로 로그인해야 거래할 수 있습니다'; }
   else { const n=myLands().length; if(mode) mode.textContent = n ? ('내 땅 '+n+'필지 · 임대 '+fmtW(landRent())+'/장') : '아직 가진 땅이 없습니다'; }
-  await loadLands();
   const note = $('landNote');
   if(note){
     note.innerHTML = landOpen()
@@ -3872,6 +3893,11 @@ $('btnSave').onclick=()=>saveGame(false);
 /* ==================== 패치노트 ====================
    맨 위가 최신입니다. 버전을 올리면 그 버전을 아직 못 본 사람에게 자동으로 뜹니다. */
 const PATCH_NOTES = [
+  { v:'5.1.3', date:'2026-12-21', title:'내 땅과 광구가 사라진 것처럼 보이던 문제',
+    items:[
+      ['fix','서버에서 목록을 못 불러왔을 뿐인데 아직 가진 땅이 없습니다 라고 떠서, 땅이 사라진 줄 알게 됐습니다. 광산도 같았습니다'],
+      ['chg','이제 못 불러온 것과 없는 것을 구분해서 알려드립니다'],
+    ]},
   { v:'5.1.2', date:'2026-12-21', title:'서버가 멈췄을 때의 안내 정리',
     items:[
       ['fix','서버에 닿지 못했을 뿐인데 로그인 시 없는 아이디입니다 라고 떠서, 계정이 사라진 줄 알게 됐습니다'],
